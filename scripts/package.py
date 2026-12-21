@@ -1,6 +1,7 @@
 """Build an offline skill archive from explicitly approved sources."""
 import re
 from pathlib import Path
+from scripts import scenes
 from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ OPTIONAL += ["config/" + name + ".json" for name in "xp achievements motivation"
 OPTIONAL += ["references/" + name + ".md" for name in
              "dashboard interview materials onboarding planning review permissions compatibility".split()]
 EXTRAS = [f"domains/{domain}/{name}.md"
-          for domain in ("programming", "software-interview", "_template")
+          for domain in ("_template",)
           for name in "DOMAIN knowledge resources assessment achievements".split()]
 EXTRAS += [f"domains/types/{name}.md" for name in
            "exam career language practical knowledge project".split()]
@@ -52,6 +53,20 @@ def build(output=None):
     files.update(name for name in OPTIONAL if (ROOT / "shared" / name).is_file())
     paths.update({f"learn-loop/shared/{name}": f"shared/{name}" for name in sorted(files)})
     paths.update({f"learn-loop/{name}": name for name in EXTRAS})
+    packs, errors = scenes.discover(ROOT / "domains")
+    if errors:
+        raise ValueError(f"场景校验失败 {errors}")
+    for key in packs:
+        for name in scenes.FILES:
+            relative = f"domains/{key}/{name}"
+            paths["learn-loop/" + relative] = relative
+    topics, errors = scenes.topics(ROOT / "knowledge-packs")
+    if errors:
+        raise ValueError(f"知识库校验失败 {errors}")
+    for key in topics:
+        for name in scenes.TOPIC_FILES:
+            relative = f"knowledge-packs/{key}/{name}"
+            paths["learn-loop/" + relative] = relative
     contents = {}
     for dest, name in paths.items():
         path = ROOT / name

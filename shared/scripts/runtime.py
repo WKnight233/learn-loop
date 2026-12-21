@@ -118,16 +118,17 @@ def resolve(ids,explicit=None,activity=None,bound=None,forced=None):
 
 
 def view(db,gid=None):
+    from scripts.scenes import catalog
     items=summaries(db)
     if gid is None and len(items)==1:
         gid=items[0]["id"]
     if gid is None:
-        return dict(blank(db),goals=items)
+        return dict(blank(db),goals=items,**catalog())
     from scripts.progress import RULES, _category
     data=load(db,gid)
     for task in data["tasks"]:
         task["xp"]=task["minutes"]*RULES["minute"]+RULES["completion"][_category(task)]
-    return dict(data,goals=[i for i in items if i["id"]==gid])
+    return dict(data,goals=[i for i in items if i["id"]==gid],**catalog(data["profile"].get("domain")))
 
 
 def state(root,goal_id=None):

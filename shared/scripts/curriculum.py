@@ -5,10 +5,9 @@ import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from scripts import knowledge, planning, profile
+from scripts import knowledge, planning, profile, scenes
 
 ROOT = Path(__file__).resolve().parents[2] / "domains"
-DOMAINS = ("programming", "software-interview")
 FIELDS = {"目标": "title", "目标名称": "title", "学习目标": "title", "领域": "domain",
           "期望成果": "outcome", "验收条件": "acceptance", "模块": "modules"}
 
@@ -23,11 +22,11 @@ def local_file(base, relative):
     return target
 
 
-def _seed(pr):
+def _seed(pr, packs):
     domain = pr["domain"]
-    if domain in DOMAINS:
-        text = local_file(ROOT, domain + "/knowledge.md").read_text(encoding="utf8")
-        rows = [line[2:].split("｜") for line in text.splitlines() if line.startswith("- ")]
+    pack = packs.get(domain)
+    if pack:
+        rows = pack["rows"]
     else:
         domain = "general"
         rows = [
@@ -40,12 +39,54 @@ def _seed(pr):
     budget = min((pr[k] for k in ("weekday", "weekend") if pr[k]), default=10)
     nodes = []
     for i, (name, action, check) in enumerate(rows):
+        links = pack["by_node"][name] if pack else []
         exercise = f"{pr['title']} · {action}"
         nodes.append(dict(id=f"{domain}-{i}", name=name, module=domain, aliases=[],
                           depends=[nodes[-1]["id"]] if nodes else [], scenarios=[pr["role"]],
                           minutes=min(budget, 10 if not i else 30), depth="应用", target_level=3,
-                          resources=[], resource_status="待补充", exercise=exercise,
+                          resources=[r.copy() for r in links],
+                          resource_status="待核验" if links else "待补充", exercise=exercise,
                           question=f"{exercise}。{check}。", acceptance=check))
+    if pack and "知识匹配：按目标" in pack["docs"]["DOMAIN"]:
+        selected = scenes.select_topics(pr)
+        pr["matched_topics"] = list(selected)
+        seen = {n["name"] for n in nodes}
+        intent = " ".join([pr["title"], *pr.get("directions", [])]).casefold()
+        for key, topic in selected.items():
+            parent = nodes[0]["id"]
+            for i, (name, action, check) in enumerate(topic["rows"]):
+                triggers = topic["advanced"].get(name)
+                if domain == "programming" and triggers and not any(t in intent for t in triggers):
+                    continue
+                if name in seen:
+                    continue
+                seen.add(name)
+                ident = f"{domain}:topic:{key}:{i}"
+                links = topic["by_node"][name]
+                exercise = f"{pr['title']} · {action}"
+                nodes.append(dict(id=ident, module=domain, topic=key, name=name,
+                                  depends=[parent], scenarios=[pr["role"]], aliases=[],
+                                  minutes=min(budget,30), depth="应用", target_level=3,
+                                  resources=links, resource_status="待核验" if links else "待补充",
+                                  exercise=exercise, question=exercise+"。"+check, acceptance=check))
+                parent = ident
+    return nodes
+
+
+def outline(items, domain):
+    if not isinstance(items,list) or not items:
+        raise ValueError("outline 需要至少一项练习")
+    nodes = []
+    for item in items:
+        if not isinstance(item,dict) or not all(isinstance(item.get(k),str) and item[k].strip()
+                for k in ("id","name","exercise","acceptance")):
+            raise ValueError("请补全练习 ID、名称、动作与验收")
+        if any(n["id"]==item["id"] or n["name"]==item["name"] for n in nodes):
+            raise ValueError("练习重复")
+        for r in item.get("resources", []):
+            _url_key(r["url"])
+        nodes = knowledge.merge_nodes(nodes,dict(item,module=domain,custom_outline=True,
+                                      question=item.get("question",item["acceptance"])))
     return nodes
 
 
@@ -67,6 +108,12 @@ def _identify_phases(phases, previous=()):
 
 
 def _onboard(data, kind, p):
+    packs, errors = scenes.discover(ROOT)
+    custom = p.get("outline")
+    if custom is not None:
+        if kind!="create":
+            raise ValueError("已有目标请用 node 增量调整")
+        p={k:v for k,v in p.items() if k!="outline"}
     old = data.get("profile", {})
     raw = profile._markdown(p["markdown"]) if kind == "import" else p
     patch = {FIELDS.get(k, k): v.strip() if isinstance(v, str) else v
@@ -78,7 +125,9 @@ def _onboard(data, kind, p):
     domain = patch.get("domain", old.get("domain", "general"))
     if not isinstance(title, str) or not title.strip() or not isinstance(domain, str):
         raise ValueError("需要学习目标和有效领域")
-    patch.update(title=title, domain=domain, domain_draft=domain not in DOMAINS)
+    if domain in errors:
+        raise ValueError(errors[domain])
+    patch.update(title=title, domain=domain, domain_draft=domain != "general" and domain not in packs)
     patch.setdefault("role", title if old.get("role") == old.get("title") else old.get("role") or title)
     if "exceptions" in patch:
         exceptions=patch["exceptions"]
@@ -113,30 +162,41 @@ def _onboard(data, kind, p):
         pr["auto_phases"] = False
     _identify_phases(pr["phases"], old.get("phases", []))
     nodes = data.get("nodes", [])
-    if not nodes or domain != old.get("domain"):
+    if domain != old.get("domain"):
+        pr.pop("matched_topics", None)
+        pr.pop("outline_source", None)
+    if custom is not None:
+        nodes = outline(custom,domain)
+        nodes[0].setdefault("category","start")
+        pr["outline_source"]="host"
+    elif not nodes or domain != old.get("domain"):
         known = {n["id"] for n in nodes}
-        nodes = nodes + [n for n in _seed(pr) if n["id"] not in known]
+        nodes = nodes + [n for n in _seed(pr, packs) if n["id"] not in known]
     elif any(old.get(k) != pr[k] for k in ("title", "role", "weekday", "weekend")):
-        previous = {n["id"]: n for n in _seed(old)}
-        refreshed = {n["id"]: n for n in _seed(pr)}
+        previous = {n["id"]: n for n in _seed(old, packs)}
+        refreshed = {n["id"]: n for n in _seed(pr, packs)}
         for node in nodes:
             key = node["id"]
-            if key in previous and key in refreshed:
+            if key in previous and key in refreshed and not node.get("custom_outline") and previous[key]["name"] == refreshed[key]["name"] == node["name"]:
                 for field in ("exercise", "question", "minutes", "scenarios"):
                     if node.get(field) == previous[key][field]:
                         node[field] = refreshed[key][field]
     # Keep historical seed nodes addressable without scheduling inactive domains.
-    active = domain if domain in DOMAINS else "general"
+    active = domain if domain in packs else "general"
     for node in nodes:
         module = node.get("module")
-        if module in (*DOMAINS, "general") and re.fullmatch(re.escape(module) + r"-[0-9]+", node["id"]):
+        if node.get("topic") or node.get("custom_outline"):
             node["inactive_seed"] = module != active
-    modules = pr.get("modules") or []
+        elif module in (*packs, "general", old.get("domain")) and isinstance(module, str) and re.fullmatch(re.escape(module) + r"-[0-9]+", node["id"]):
+            node["inactive_seed"] = module != active
+    modules = [] if pr.get("outline_source") else pr.get("modules") or []
     if isinstance(modules, str):
         modules = re.split("[,，、;；\n]", modules)
     for name in modules:
         if name.strip():
             nodes = knowledge.merge_nodes(nodes, {"name": name.strip()})
+    if not old and custom is None and domain in packs and "知识匹配：按目标" in packs[domain]["docs"]["DOMAIN"]:
+        data.setdefault("requests", []).append(dict(id=uuid4().hex,kind="按目标核对知识点并补全资料",status="pending",result=""))
     data.update(profile=pr, nodes=nodes)
     data.pop("profile_draft", None)
 

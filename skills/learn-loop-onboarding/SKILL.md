@@ -13,7 +13,7 @@ description: 用户需要新建学习档案、模板导入、表单或摸底时�
 
 未指定领域先读 shared/ 同级的 domains/general/DOMAIN.md，按其流程补齐资料和安排时间。
 
-仅处理核定范围。按 onboarding.md 标注来源和假设，允许跳过摸底。确认后新建用 create，已有目标用 profile 或 import
+仅处理核定范围。按 onboarding.md 的“按目标生成个人学习路线”生成并核对 outline，标注来源和假设，允许跳过摸底。确认后新建用 create，已有目标用 profile 或 import
 
 ## 输出与交接
 

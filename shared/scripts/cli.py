@@ -12,13 +12,27 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace")
     parser.add_argument("--goal")
+    parser.add_argument("--topic")
     parser.add_argument("--host")
     parser.add_argument("--session")
     parser.add_argument("--registry", type=Path)
-    parser.add_argument("action", choices=["init","state","submit","serve","report","overview",
+    parser.add_argument("action", choices=["scenes","init","state","submit","serve","report","overview",
                                            "migrate","register","bind","stats","summary"])
     args = parser.parse_args()
     try:
+        if args.action=="scenes":
+            from scripts.scenes import catalog
+            result=catalog()
+            if args.topic:
+                from scripts.scenes import topics
+                library = topics()[0].get(args.topic)
+                if not library:
+                    parser.error("知识库不可用，请核对 scenes 清单")
+                result["reference"] = library["docs"]
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            if result["scene_errors"]:
+                parser.error("请检查以上场景文件")
+            return
         path = args.workspace
         if args.registry:
             from scripts.sessions import registry

@@ -219,7 +219,7 @@ def preview(data, p):
         if task.get("action") in ("study", "review"):
             if key in weights and "priority" in task and not task.get("locked"):
                 task["priority"] = weights[key]
-            if task["action"] == "study" and key in ("general-0", "programming-0", "software-interview-0"):
+            if task["action"] == "study" and (key == (profile.get("domain") or "general") + "-0" or any(n["id"] == key and n.get("category") == "start" for n in nodes)):
                 task.setdefault("category", "start")
             task.setdefault("steps", [task["title"], task.get("acceptance", "自测")])
     for node in nodes:

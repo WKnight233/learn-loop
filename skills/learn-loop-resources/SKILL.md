@@ -11,7 +11,7 @@ description: 用户需要整理学习资料、核验来源或推荐阅读时使�
 
 ## 步骤与范围
 
-仅处理核定范围。按 materials.md 核验出处和适用版本，关联当前节点。仅按用户要求保存来源索引到 note 的 date、text，先合并原笔记
+仅处理核定范围。若当前目标是 software-interview 且需备面，先按 shared 同级的 domains/software-interview/resources.md 做近年面经检索、去重与项目映射。编程学习优先查版本对应的教程、API 和可运行示例。按 materials.md 核验出处和适用版本，关联当前节点。仅按用户要求保存来源索引到 note 的 date、text，先合并原笔记
 
 ## 输出与交接
 

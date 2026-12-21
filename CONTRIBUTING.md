@@ -13,23 +13,17 @@
 |让多数人能直接选用|先在个人分支验证，再邀请其他人试用|向上游默认分支发 PR，由维护者评审|
 |改进所有场景的打卡或排程|先看[共享运行时](docs/data-model.md)|单独提交通用功能改动，便于独立审核|
 
-### 从哪个分支开始？
+### 复制模板
 
-`general` 是学习场景 ID。仓库当前默认分支为 `main`，目前没有单独发布的通用代码分支。若维护者提供了通用分支，直接以它为起点。只需克隆选定分支，无需另外检出主分支。想推送到自己的远端时，先在托管平台创建自己的 fork，确认它包含所选分支。
+在源码根或安装后的主控 learn-loop 目录执行以下命令。也可以直接用文件管理器复制并重命名。无需先建 Git 分支。
 
 ```sh
-# 用你自己的仓库地址替换示例值。BASE 填远端实际存在的起点分支。
-REPO="你的仓库地址"
-BASE="main"
-git clone --single-branch --branch "$BASE" "$REPO" learn-loop
-cd learn-loop
-git switch -c scene/photography
 cp -R domains/_template domains/photography
 ```
 
-如果已经有源码，在干净的起点分支上执行最后两行即可。个人分支也可能公开，学习记录、个人照片、付费讲义、令牌和本机绝对路径都应留在仓库之外。
+目录名就是稳定 ID，使用小写英文字母开头，后续可用小写字母、数字、短横线，最长 64 个字符。general 和 types 保留，点号或下划线开头的目录不参与发现。五份文件须为非空 UTF-8 普通文件，每份最多 1 MiB，不支持符号链接。
 
-## 第一步 · 把教学经验写成五个文件
+## 第一步 · 设计练习并填写 knowledge.md
 
 先对照两个现有例子。[编程学习](domains/programming/knowledge.md) 从输入输出走到回归测试，适合以作品验收。[程序员面试](domains/software-interview/knowledge.md) 从岗位证据走到模拟追问，适合用表达和实际操作验收。摄影可以组合「实践」与「项目」两种方法。
 
@@ -53,53 +47,69 @@ cp -R domains/_template domains/photography
 
 **格式要求**　每个节点独占一行，以短横线和空格开头，用两个全角 `｜` 分开名称、练习和验收标准。不要把普通项目符号混进这个文件。运行时按行号生成 `photography-0` 等 ID，后一项依赖前一项。已有用户后优先在末尾追加，调整顺序前需处理历史 ID 对应关系。
 
-## 第二步 · 让用户能选到这个场景
+## 第二步 · 补齐另外四份说明
 
-当前采用显式注册。只复制目录还不能让新场景出现在看板。以下路径从源码根开始。
+将下面每段分别保存到对应文件。文件名区分大小写。DOMAIN.md 首行的一级标题是看板显示名称。
 
-|位置|要改什么|漏掉会怎样|
-|---|---|---|
-|`shared/scripts/curriculum.py`|在 DOMAINS 元组末尾加入 `"photography"`|运行时回落到通用练习|
-|`shared/scripts/schedule.py`|找到包含 `"programming-0"` 的判断，加入 `"photography-0"`|第一项不会按启动任务分类|
-|`shared/assets/dashboard/app.js`|在建档表单的 `pick('domain'` 选项中加入 `photography:'摄影入门'`|看板无法选择|
-|`scripts/package.py`|在 EXTRAS 生成五份领域文件的元组中加入 `"photography"`|源码能跑，安装包缺资料|
-|`shared/references/protocol.md` 和 `shared/references/onboarding.md`|登记场景 ID 和显式选择条件，加入下方读取规则|宿主不知道何时使用这套方法|
-|两份 README|列出适用对象、第一步和对话示例|新用户难以发现|
+**DOMAIN.md**
 
-可把下面这段加入建档说明，按你的场景改写。
-
-> 仅当用户明确选择摄影入门时，使用 photography。读取与 shared 同级的 domains/photography/DOMAIN.md，以用户可用设备和时间为准。按需读取 resources.md 并核验来源，使用 resource 绑定资料。评测时参考 assessment.md，阶段验收时参考 achievements.md。不要自动发奖。未选场景时沿用 general。
-
-四份说明文件由宿主按指引读取，Python 不会自动把 Markdown 里的网址、阶段和奖励导入数据库。若需要新的运行时行为，请在 PR 中单列说明。新增内容场景通常不必新建 SubSkill。
-
-## 第三步 · 用虚构目标验证
-
-在源码根执行以下命令，使用临时工作区，不写入真实学习记录。
-
-```sh
-python3 -B -m scripts.package
-python3 -B - <<'PY'
-from tempfile import TemporaryDirectory
-from zipfile import ZipFile
-from scripts import runtime
-
-with ZipFile("dist/learn-loop.zip") as bundle:
-    for name in ("DOMAIN", "knowledge", "resources", "assessment", "achievements"):
-        assert f"learn-loop/domains/photography/{name}.md" in bundle.namelist()
-with TemporaryDirectory() as root:
-    workspace = runtime.init(root)
-    for i, domain in enumerate((None, "photography")):
-        payload = {"title": "夜景练习", "weekday": 20, "weekend": 60}
-        if domain:
-            payload["domain"] = domain
-        goal = runtime.command(root, dict(workspace_id=workspace["workspace_id"],
-            request_id=str(i), expected_revision=0, kind="create", payload=payload))
-        assert goal["nodes"][0]["id"] == (domain or "general") + "-0"
-        print(goal["profile"]["domain"], goal["nodes"][0]["name"])
-PY
+```markdown
+# 摄影入门
+用三次实践拍出清晰夜景。适合能调节快门的初学者。
 ```
 
-预期第一行是 `general 闭卷初试`，第二行是 `photography 稳定机位`。再从看板新建摄影目标，确认能选到它、能预览计划、能记录第一次练习。若源码包含 tests 目录，再执行 `python3 -B -m unittest discover -s tests`。
+**resources.md**
+
+```markdown
+先阅读相机说明书里的快门章节，再查阅光照基础。
+- [曝光基础](https://zh.wikipedia.org/wiki/曝光)
+```
+
+**assessment.md**
+
+```markdown
+展示两张不同快门的照片。哪张有运动模糊？请解释原因并说出下一次怎么改。
+```
+
+**achievements.md**
+
+```markdown
+独立拍出三张夜景，逐张解释参数取舍。由学习者确认是否达标。
+```
+
+工作台展示场景介绍和成就条件，评测页展示评测建议，资料页展示资料说明。资料文件中单独一行的 `- [标题](https://网址)` 会挂到新建目标的各个练习上，网址请避免括号、空格和账号信息。其他说明按纯文本展示。资料需要自行核验，成就条件不自动发奖。
+
+## 第三步 · 检查与试用
+
+```sh
+python3 -m scripts.cli scenes
+```
+
+确认出现 photography 和摄影入门，scene_errors 为空。刷新建档页面，先不选场景，确认默认仍为通用学习。再新建摄影目标，检查第一项为“稳定机位”，并预览计划、打开资料。已有目标保留原练习记录，修改模板请用新目标验证。
+
+若发现错误，查看命令输出或建档页列出的文件名。无效插件会跳过，打包时会提示修复。从源码根运行 `python3 -m scripts.package`，安装包自动收录每个有效场景的五份文件。请勿放入个人资料或未授权教材。仅安装包用户要分享自己的插件，只需分享该场景目录。
+
+### 只想补资料？可以直接修改已有场景
+
+通用练法放在 domains，专业资料放在 knowledge-packs。给已有方向补链接时直接修改相应 resources.md，例如 [Go](knowledge-packs/go/resources.md)。要新增技术方向，复制 knowledge-packs/go 为一个小写英文目录，改写两份文件。
+
+**knowledge.md** 首行写标题，匹配词用顿号分隔。保持已有练习顺序，新增练习放末尾。
+
+```markdown
+# Rust
+匹配：Rust、Rust语言
+- 所有权｜比较移动与借用的区别｜解释一个编译错误并给出修复
+```
+
+**resources.md** 可直接写链接，或按知识点分组。场景 DOMAIN.md 单独写一行“知识匹配：按目标”即可启用按目标匹配。已有五文件插件不加标记时仍使用自己的内容。
+
+```markdown
+## 适用：所有权
+选用当前语言版本，查阅移动与借用章节。
+- [Rust Book](https://doc.rust-lang.org/book/)
+```
+
+分组标题使用全角冒号，练习名与 knowledge.md 第一列完全一致，多个名称用顿号分隔。作用范围持续到下一个“适用”标题。首个分组前的链接面向全部练习，写 `## 适用：全部` 可恢复全局绑定。请注明技术栈、适用版本或访问条件，优先官方资料，去掉跟踪参数。执行 `python3 -m scripts.cli scenes` 校验名称，再用新目标检查任务卡。已有目标保留建档时的资料，可在资料页手动补充。
 
 ## 第四步 · 决定是否贡献回社区
 
@@ -111,3 +121,7 @@ PY
 - **会影响其他人吗？** 附上默认场景隔离、原有两种专属场景、打包与看板验证结果。
 
 维护者会根据通用性、可验证性、资料授权和维护成本决定是否合入上游默认分支。仓库许可证仍待确认，公开再分发前请核对授权。
+
+### 控制编程学习的难度
+
+在知识库 knowledge.md 的练习前单独写一行“进阶：并发、线程池”，直到下一个标记前的练习只在编程目标名称或方向含其中一个词时自动加入。单独写“进阶：”恢复通用练习。面试场景仍保留这些候选题，由导师按岗位与项目挑选。该规则只管本地建档，宿主生成的 outline 以用户确认的内容为准。

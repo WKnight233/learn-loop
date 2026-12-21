@@ -1,14 +1,26 @@
-# LearnLoop · 学习导师
+# LearnLoop · 成长飞轮
 
-[English](README_EN.md) · [自己做一个学习场景](CONTRIBUTING.md) · [项目结构与字段表](docs/data-model.md)
+> **让每一次进步，成为下一次进步的动力。**
 
-**告诉 LearnLoop 你想学什么、每天能花多久，它会帮你安排今天的第一步。** 在本地看板打开资料、完成打卡，过几天再来，可以从上次停下的地方继续学。
+一个以正反馈驱动的开源 AI 学习助手。
+
+从设定目标、搜集资料、拆解任务，到每日打卡、技能掌握、阶段成就和智能复盘，LearnLoop 帮你把长期目标变成每天都能完成的小任务。
+
+🎯 目标驱动 · 🌱 渐进学习 · ⚡ 经验奖励 · 🏆 阶段成就 · 🌳 技能成长 · 🔄 持续反馈
+
+**像玩游戏一样学习，看得见自己的成长。**
+
+---
+
+[English](README_EN.md) · [核心架构](#核心架构) · [自己做一个学习场景](CONTRIBUTING.md) · [项目结构与字段表](docs/data-model.md)
+
+告诉 LearnLoop 你想学什么、每天能花多久，它会帮你安排第一步。完成任务后，在本地看板打卡，查看获得的 XP 和阶段进度。下次回来，直接从上次停下的地方继续。
 
 LearnLoop 是一组可在 Codex 和 Claude Code 中使用的 Agent Skills。已有的 AI 助手负责引导、查找资料和提问，本地程序负责排计划、保存进度和展示看板。无需为 LearnLoop 单独配置模型密钥。
 
 ## 我可以用它学什么？
 
-建档时有 **3 种场景**。不确定怎么选，就用默认的通用学习。
+随包提供以下三种场景。新增插件会自动出现，实际选项以建档页面为准。不确定怎么选，就用默认的通用学习。
 
 |选择|适合的目标|第一次练习可以做什么|
 |---|---|---|
@@ -41,6 +53,12 @@ LearnLoop 是一组可在 Codex 和 Claude Code 中使用的 Agent Skills。已�
 > 用 LearnLoop 的程序员面试场景。根据我提供的岗位说明和项目摘要，排一周复习计划。周末围绕项目取舍逐题模拟面试。
 
 也可以从看板表单或 [Markdown 档案](shared/references/onboarding.md) 开始。摸底可跳过。确认计划前先检查阶段、时间和任务量。
+
+## 同一个知识点，两种练法
+
+学编程时，试着用映射表统计词频，预测重复输入的结果，解释更新语句。准备面试时，先验证会写，再用自己的项目解释去重逻辑，并根据岗位需要讨论并发写入。达到目标即可结束。
+
+[面经来源与筛选方法](domains/software-interview/resources.md) 包含牛客、力扣、掘金等公开案例。联网检索由宿主按岗位和轮次完成，离线看板不会自行抓取面经。
 
 ## 接下来每天怎么用？
 
@@ -77,7 +95,53 @@ python3 -m scripts.cli --workspace "$W" --goal GOAL_ID report
 
 </details>
 
+## 核心架构
+
+**场景决定怎么练，知识库提供可选素材，Agent 根据个人目标设计练习。** 例如，同样学 Go，编程学习可以从写一个小工具开始，程序员面试则可以从项目里的一次并发故障切入。两者共用 Go 知识库。
+
+```text
+learn-loop/
+├── domains/                    # 场景插件与学习方法
+│   ├── general/                # 默认通用学习
+│   ├── programming/            # 编程学习
+│   ├── software-interview/     # 程序员面试
+│   ├── types/                  # 可组合的学习方法
+│   └── _template/              # 新场景的五文件模板
+├── knowledge-packs/            # 可跨场景复用的专业知识与资料
+│   ├── java/
+│   ├── python/
+│   ├── go/
+│   ├── frontend/
+│   ├── react/
+│   ├── typescript/
+│   ├── backend/
+│   ├── algorithm/
+│   └── ai-application/
+├── skills/                     # 主控 Skill 与 11 个独立能力入口
+└── shared/                     # 共享运行时、看板、配置与协议
+```
+
+上图展示源码的核心目录。通过助手建档时，即使没有匹配的知识库，Agent 也能结合目标、已有基础和授权资料设计练习。直接使用本地表单时，程序按场景和关键词初排，供你检查调整。
+
+[查看建档与进度恢复流程](docs/data-model.md#从一次学习请求看代码怎么走) · [添加场景或知识库](CONTRIBUTING.md)
+
+## 已有场景偏什么方向？怎样补资料？
+
+**学习场景决定怎么练，目标决定练什么。** Go 后端面试和 Java 后端面试共用一套面试流程，React 前端开发则沿用编程学习的作品验收方式。
+
+- 在助手中建档，导师结合岗位、基础、授权资料和公开检索生成个人练习清单。无匹配库也可以建档。联网能力取决于宿主。
+- 直接在本地表单建档，按目标名称与方向中的关键词初排。工作台显示匹配结果，复杂转岗或多方向取舍请交给导师核对。离线程序不会自行联网。已有目标保留已存内容。
+- 参考库有 [Java](knowledge-packs/java/resources.md)、[AI 应用](knowledge-packs/ai-application/resources.md)、[Go](knowledge-packs/go/resources.md)、[前端](knowledge-packs/frontend/resources.md)、React、TypeScript、Python、后端和算法。运行 `python3 -m scripts.cli scenes` 查看当前清单。
+
+补资料可直接编辑对应知识库的 resources.md。新技术方向只需两份 Markdown，新的学习方法才需要五份场景文件。[查看扩展示例](CONTRIBUTING.md)。
+
 ## 想把自己的学习方法做成模板？
+
+**复制一个目录，填写五份 Markdown，刷新建档页就能选择自己的场景。** 无需改 Python、JavaScript 或打包清单。
+
+1. 把 `domains/_template/` 复制成 `domains/photography/`。直接使用安装包时，在主控 `learn-loop/domains/` 下操作。
+2. 填写场景介绍、知识练习、资料、评测和成就条件。运行 `python3 -m scripts.cli scenes` 检查名称和错误。
+3. 刷新看板，选择新场景创建目标。源码用户若要分发，重新运行 `python3 -m scripts.package`，有效场景会随包收录。请先排除私人材料。
 
 偶尔用自己的方法，直接在通用学习中提供计划和资料即可。想让其他人也能选到你的场景，请看 **[从零添加一个摄影场景](CONTRIBUTING.md)**，里面有分支选择、五个模板文件、接入位置和验证命令。
 

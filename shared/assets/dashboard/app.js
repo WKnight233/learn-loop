@@ -153,10 +153,15 @@ function encouragement(p,rows){
  const quotes=['千里之行，始于足下。——《道德经》','学而时习之，不亦说乎？——《论语》']
  return '<p>'+esc(p.encourage===false?'':messages[p.mentor||'目标驱动'])+' '+esc(p.quotes===false?'':p.motto||quotes[Math.floor(Math.random()*quotes.length)])+'</p>'
 }
+function routeInfo(profile){
+ if(profile.outline_source==='host')return '<p>已使用个性化练习清单</p>'
+ if(!Array.isArray(profile.matched_topics))return ''
+ return '<p>本地初排 · '+esc(profile.matched_topics.join(' / ')||'暂无匹配知识库')+' · 可请导师按目标核对知识点并补全资料</p>'
+}
 function home(){
  const p=state.profile,all=records(state),rows=all.filter(t=>t.date===selected)
- return dateBar()+`<p>${esc(p.start)} — ${esc(p.end||'长期')} · 进度仅统计已排任务</p>${summary([state])}
- <div class="columns"><div><h2>阶段进度</h2>${phases(state)}
+ return dateBar()+routeInfo(p)+`<p>${esc(p.start)} — ${esc(p.end||'长期')} · 进度仅统计已排任务</p>${summary([state])}
+ <div class="columns"><div>${sceneInfo("DOMAIN",state.scenes?.[p.domain]||"场景介绍")}${sceneInfo("achievements","场景达成条件")}<h2>阶段进度</h2>${phases(state)}
  ${button('专题与资料库','page',3)}${button('技能树','page',2)}${button('发起评测','page',4)}
  ${calendar(all)}<h2>${selected} · ${esc(rows[0]?.topic||rows[0]?.title||'自主学习')}</h2>
  ${budget(rows)}<div class="cards">${rows.map(taskCard).join('')||button('安排计划','page',1)}</div>
@@ -193,12 +198,12 @@ function knowledge(){
 }
 function materials(){
  const edit=(r={},id='',i='')=>form('resource',pick('node_id','绑定知识',names(),id)+input('title','标题',r.title,'text','required')+input('url','网址或授权资料路径',r.url,'text','required'),id?'保存修复':'添加资料',i)
- return form('search',input('q','搜索资料',query),'搜索')+state.nodes.map(n=>n.resources.map((r,i)=>
+ return sceneInfo('resources','场景资料说明')+form('search',input('q','搜索资料',query),'搜索')+state.nodes.map(n=>n.resources.map((r,i)=>
  [n.name,r.title,r.url].join(' ').toLowerCase().includes(query.toLowerCase())?`<article>${esc(n.name)} · ${link(r)}${edit(r,n.id,i)}</article>`:'').join('')).join('')+(state.nodes.length?edit():button('先添加知识','page',2))
 }
 
 function interview(){
- return `<article>${form('activity',area('order','新建评测 · 每行一道题',''),'固定题序')}
+ return sceneInfo('assessment','场景评测建议')+`<article>${form('activity',area('order','新建评测 · 每行一道题',''),'固定题序')}
  ${(state.activities||[]).map(a=>'<p>'+esc(a.status)+' · '+(a.index||0)+'/'+a.order.length+'</p>'+a.order.map((q,i)=>i===(a.index||0)&&(!a.status||a.status==='active')?button((i+1)+' · '+q,'item',JSON.stringify([a.id,i])):'<p>'+esc(q)+'</p>').join('')).join('')}</article>
  <article><h2>请宿主开始评测</h2>${form('ai',pick('mode','模式',{训练:'训练 · 逐题纠错',正式:'正式 · 集中讲解'})+input('topic','近期学习、项目或到期错题','近期学习'),'生成待办')}
  ${state.requests.map(r=>`<p>${esc(r.kind)} · ${esc(r.status)} ${esc(r.result)} ${button('复制指令','copy',r.kind)} ${r.status==='failed'?button('重试','retry',r.id):''}</p>`).join('')}</article>
@@ -220,11 +225,15 @@ function weak(){
  }).join('')||'暂无匹配项')
 }
 const extra={outcome:'期望成果',acceptance:'验收条件',background:'职业背景',modules:'自定义模块',conditions:'意向条件',milestones:'投递与面试节点',exceptions:'例外日期（每行 YYYY-MM-DD=分钟、假期或工作日）',materials:'资料',preferences:'偏好'}
+function sceneInfo(key,title){
+ const text=state.scene_docs?.[key]
+ return text?'<details><summary>'+esc(title)+'</summary><p style="white-space:pre-wrap">'+esc(text)+'</p></details>':''
+}
 function settings(){
  const p=draft||state.profile||{}
- return `<article><h2>${state.profile?.role?'目标与偏好':'初始化学习档案'}</h2>
+ return Object.entries(state.scene_errors||{}).map(([id,reason])=>'<p>未加载 '+esc(id)+' · '+esc(reason)+'</p>').join('')+`<article><h2>${state.profile?.role?'目标与偏好':'初始化学习档案'}</h2>
  ${form('profile',input('title','目标名称',p.title||p.role,'text','required')+
- pick('domain','领域',{general:'通用',programming:'编程学习','software-interview':'程序员面试'},p.domain||'general')+
+ pick('domain','领域',{general:'通用学习',...state.scenes,...(p.domain&&!state.scenes?.[p.domain]?{[p.domain]:p.domain+'（未安装）'}:{})},p.domain||'general')+
  input('role','岗位或角色（可选）',p.role)+input('directions','方向（逗号分隔）',p.directions)+
  input('start','开始',p.start,'date')+input('end','结束',p.end,'date')+input('weekday','工作日分钟',p.weekday,'number','min="0" max="1440"')+input('weekend','休息日分钟',p.weekend,'number','min="0" max="1440"')+
  check('encourage','显示学习鼓励',p.encourage!==false)+
@@ -315,7 +324,7 @@ async function api(kind,payload,g,retry){
  target=data.goal_id
  if(typeof location!=='undefined'&&location.pathname==='/')history.replaceState(null,'',goalUrl(target))
  }
- if(creating)data={workspace_id:data.workspace_id,goals:data.goals,profile:{}}
+ if(creating)data={scenes:data.scenes,scene_errors:data.scene_errors,workspace_id:data.workspace_id,goals:data.goals,profile:{}}
  const delta=kind&&!globalPage?totals([data]).xp-totals([state]).xp:0
  state=data
  dirty=false

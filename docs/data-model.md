@@ -6,16 +6,51 @@
 
 假设用户说“我要用 Python 写一个词频工具，每天 20 分钟”。先确认用户要采用编程学习场景，再按以下流程处理。
 
-```text
-用户对话 → 主控 Skill → 建档、资料、计划等 SubSkill → CLI
-                                                    ↓
-本地看板 → 本地 HTTP 服务 ──────────────────────→ runtime.py → learnloop.db
-                                                    ↓
-                                   课程、排程、打卡、评测等业务模块
+[返回核心目录树](../README.md#核心架构)
+
+### 建档与排程
+
+```mermaid
+flowchart TD
+    Goal["目标、基础、时间与期望成果"] --> Entry{"从哪里建档？"}
+    Entry -->|助手对话| Agent["主控 Skill 与建档、知识、资料入口"]
+    Entry -->|本地表单| Local["本地 HTTP 服务"]
+    Methods["domains · 场景方法"] --> Agent
+    Packs["knowledge-packs · 可选参考"] -.-> Agent
+    Sources["授权资料与按需公开检索"] --> Agent
+    Agent --> Outline["用户确认个性化练习清单 outline"]
+    Outline --> CLI["CLI"]
+    CLI --> Runtime["runtime.command"]
+    Local --> Runtime
+    Runtime --> Choice{"是否提供 outline？"}
+    Choice -->|有| Custom["校验节点、依赖与资料"]
+    Choice -->|无| Seed["按场景初排，按需匹配技术方向"]
+    Methods --> Seed
+    Packs -.-> Seed
+    Custom --> Save["保存目标与练习到本地 SQLite"]
+    Seed --> Save
+    Save --> Plan["按可用时间、依赖与锁定任务预览计划"]
+    Plan -->|用户确认| Version["保存计划版本"]
+```
+
+### 打卡与跨会话恢复
+
+```mermaid
+flowchart LR
+    Chat["助手对话"] --> CLI["CLI"]
+    Board["本地看板"] --> HTTP["本机 HTTP 服务"]
+    CLI --> Write["校验工作区、目标、请求 ID 与版本"]
+    HTTP --> Write
+    Write -->|通过| Progress["记录打卡或答题，结算经验"]
+    Write -->|版本冲突| Refresh["重读最新状态，核对后重试"]
+    Progress --> DB[("learnloop.db")]
+    Next["新会话或刷新看板"] --> Read["按工作区与目标读取 state"]
+    DB --> Read
+    Read --> Resume["恢复任务、已得经验与待答题目"]
 ```
 
 1. **理解目标**　主控选择入口。建档入口收集时间与成果，明确选择后才使用编程模板。
-2. **创建练习**　curriculum.py 读取 programming/knowledge.md，把每一行转成“动作 + 验收标准”。资料入口负责补足参考来源。
+2. **创建练习**　优先用宿主确认后的 create.payload.outline 建档。未提供时，curriculum.py 读取场景通用练习，按标题和方向匹配 knowledge-packs 参考库。
 3. **生成计划**　schedule.py 计算可用时间，planning.py 生成任务。用户核对预览，确认后才保存计划版本。
 4. **记录学习**　用户在看板打卡，或让助手通过 CLI 打卡。两个入口都调用 runtime.command，progress.py 结算 XP。数据库按目标保存结果。
 5. **在新会话继续**　用同一个工作区和目标 ID 读取 state。评测可以从活动断点继续，不依赖原聊天记录。
@@ -25,6 +60,7 @@
 |想改的事|从这里读起|职责|
 |---|---|---|
 |让导师采用一套新教法|`domains/`|general 是通用说明，programming 和 software-interview 是专属示例，types 是方法参考，_template 是复制起点|
+|补充某项技术的知识与资料|`knowledge-packs/<主题>/`|knowledge.md 定义匹配词与练习，resources.md 按练习绑定资料|
 |改变助手什么时候提问、调用哪个能力|`skills/learn-loop/SKILL.md` 和各同级入口|主控分派，独立入口负责各自的对话步骤|
 |改变多个入口共同遵循的操作规则|`shared/references/`|工作区、建档、资料与计划协议|
 |改变任务安排、统计或保存方式|`shared/scripts/`|Python 运行时和业务模块，具体文件见下方维护表|
@@ -47,9 +83,16 @@
 
 **源码、安装包、学习数据分开放。** 源码的入口在 skills/ 下。安装包把十二个入口平铺，shared、domains、adapters 位于主控 learn-loop/ 内。个人工作区位于安装目录之外，里面的 learnloop.db 和 goals/ 不随包分发。
 
+## 知识生成与保存
+
+- domains 负责学习方法。知识匹配标记允许离线使用 knowledge-packs 下的双文件参考库。scenes 命令返回可用 ID 和匹配词，--topic ID scenes 返回对应资料。
+- 新建目标时，topic_ids 可显式指定参考库 ID 数组，空数组表示关闭匹配。未指定时按标题和 directions 做关键词匹配。matched_topics 记录本地初排名单。关键词不会理解否定或转岗方向。
+- 有完整 outline 时直接采用宿主清单，不叠加默认练习。节点按依赖先后提交，支持跨技术方向的先修关系。格式见 [建档说明](../shared/references/onboarding.md)。outline_source 为 host 表示宿主清单。
+- 练习和链接作为目标数据存入 SQLite。修改参考库不会自动改写已有目标。通过 node 和 resource 显式更新并重新预览计划。
+
 ## 读写
 
-`python3 -m scripts.cli --workspace DIR [--goal ID] ACTION` 的 ACTION 可为 init、migrate、overview、state、report、serve、submit。submit 从标准输入读取一个 JSON 对象。HTTP 写入使用 POST /api/commands，遵循服务的本机来源和令牌校验。以下 ID 均为占位符。
+`python3 -m scripts.cli --workspace DIR [--goal ID] ACTION` 的 无需工作区运行 `python3 -m scripts.cli scenes` 查看可用场景和错误。工作区 ACTION 可为 init、migrate、overview、state、report、serve、submit。submit 从标准输入读取一个 JSON 对象。HTTP 写入使用 POST /api/commands，遵循服务的本机来源和令牌校验。以下 ID 均为占位符。
 
 ```json
 {"workspace_id":"W","expected_revision":0,"request_id":"demo-1","kind":"create","payload":{"title":"星图练习","domain":"general"}}
@@ -85,7 +128,7 @@ GET /api/overview 返回 workspace_id 和 goals，各目标摘要另含 tasks、
 |变更|实现位置|配套更新|
 |---|---|---|
 |新增入口|skills/ 下独立 SKILL.md|主控路由、scripts/package.py 的 SKILLS、automation.entry、双语 README|
-|扩展领域|domains/_template/ 复制成新目录|curriculum.DOMAINS、看板领域选择、打包 EXTRAS、离线种子测试。默认模板见 [通用学习](../domains/general/DOMAIN.md)|
+|扩展领域|domains/_template/ 复制成新目录|scenes.py 自动校验五个文件。CLI scenes、看板、建档与打包共用目录发现逻辑，无需改代码。默认模板见 [通用学习](../domains/general/DOMAIN.md)|
 |修改读写协议|shared/scripts/runtime.py 的 command 和 apply|cli.py、server.py、dashboard/app.js、共享协议、重放测试|
 |模型与排程|curriculum.py、knowledge.py、schedule.py、planning.py|依赖校验、期限、容量、预算、保留已做任务与回退测试|
 |成长与测评|progress.py、review.py、shared/config/xp.json|校验重复和撤销、跨天补录、评测断点|

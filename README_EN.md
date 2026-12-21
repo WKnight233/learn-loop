@@ -1,4 +1,4 @@
-# LearnLoop · Learning mentor
+# LearnLoop · Growth Flywheel
 
 [中文](README.md) · [Protocol](docs/data-model.md) · [Acceptance](docs/acceptance.md) · [Contributing](CONTRIBUTING.md)
 
@@ -38,6 +38,10 @@ python3 -m scripts.cli --workspace "$W" --goal GOAL_ID report
 
 Use `learn-loop` to resume or combine requests. Direct entries use the `learn-loop-` prefix with onboarding, goals, knowledge, resources, planning, daily, assessment, review, growth, dashboard or automation. Each goal has its own revision. Specify a goal when the host cannot resolve one. Check account, device and workspace separately on each host. Use text and manual runs if voice or scheduling is unavailable. Scheduling requires explicit consent. The CLI runs locally. Host conversations may use external services, so keep private material out of prompts.
 
+## Personalize a route
+
+The host can submit an individualized outline based on the learner’s goals, experience and permitted sources. Local setup uses keyword matches from the title and directions. Run `python3 -m scripts.cli scenes` to inspect available topics. Add knowledge.md and resources.md under knowledge-packs/your-topic for a new technology. Use a scenario for a distinct teaching method.
+
 ## Share a learning method
 
-Use the general scenario for a one-off goal. For a reusable pack, follow the [worked example](CONTRIBUTING.md) and [architecture guide](docs/data-model.md). Keep personal variants on your own branch. Submit broadly useful packs for review against the default branch. Never include learner data or private resources.
+Copy domains/_template to domains/your-topic and fill in the five Markdown files. Run `python3 -m scripts.cli scenes` and refresh the onboarding page. Packaging automatically includes valid packs. Keep private material out of them. Use the general scenario for a one-off goal. For a reusable pack, follow the [worked example](CONTRIBUTING.md) and [architecture guide](docs/data-model.md). Keep personal variants on your own branch. Submit broadly useful packs for review against the default branch. Never include learner data or private resources.
